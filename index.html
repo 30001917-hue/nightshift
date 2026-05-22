@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TERMINAL VIGIL - Shift 1</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Courier New', Courier, monospace;
+            user-select: none;
+        }
+
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        /* Retro CRT Monitor UI Overlay */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 10;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 30px;
+            box-sizing: border-box;
+            color: #0f0;
+            text-shadow: 0 0 5px #0f0;
+        }
+
+        .ui-panel {
+            background: rgba(0, 10, 0, 0.4);
+            padding: 15px;
+            border: 2px solid #0f0;
+            border-radius: 5px;
+            pointer-events: auto;
+        }
+
+        .danger-text {
+            color: #f00 !important;
+            text-shadow: 0 0 5px #f00 !important;
+            border-color: #f00 !important;
+        }
+
+        #time-display {
+            font-size: 2rem;
+            font-weight: bold;
+        }
+
+        #power-container {
+            font-size: 1.5rem;
+        }
+
+        .power-bar {
+            width: 200px;
+            height: 20px;
+            border: 1px solid #0f0;
+            margin-top: 5px;
+        }
+
+        #power-fill {
+            width: 100%;
+            height: 100%;
+            background-color: #0f0;
+            transition: width 0.1s ease;
+        }
+
+        #controls-hint {
+            align-self: center;
+            margin-bottom: 20px;
+            background: rgba(0,0,0,0.7);
+            border: 1px solid #333;
+            color: #aaa;
+            padding: 10px 20px;
+            text-shadow: none;
+            font-size: 0.9rem;
+            text-align: center;
+        }
+
+        /* Action Buttons */
+        #action-buttons {
+            display: flex;
+            gap: 20px;
+        }
+
+        .btn {
+            background: #111;
+            color: #0f0;
+            border: 2px solid #0f0;
+            padding: 15px 30px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            font-weight: bold;
+            font-family: inherit;
+            box-shadow: 0 0 10px rgba(0,255,0,0.2);
+        }
+
+        .btn:active {
+            background: #020;
+        }
+
+        .btn.active {
+            background: #0f0;
+            color: #000;
+            box-shadow: 0 0 15px #0f0;
+        }
+
+        /* Screens overlays */
+        .overlay-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: #000;
+            color: #fff;
+            text-align: center;
+        }
+
+        #start-screen {
+            background: linear-gradient(rgba(0,0,0,0.8), rgba(0,0,0,0.9)), url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100" height="100" fill="%23111"/><path d="M0 50 H100 M50 0 V100" stroke="%23222" stroke-width="1"/></svg>');
+        }
+
+        #start-screen h1 {
+            font-size: 3.5rem;
+            color: #f00;
+            text-shadow: 0 0 10px #f00;
+            margin-bottom: 5px;
+            letter-spacing: 5px;
+        }
+
+        #start-screen p {
+            color: #888;
+            margin-bottom: 30px;
+        }
+
+        .start-btn {
+            border-color: #f00;
+            color: #f00;
+            box-shadow: 0 0 10px rgba(255,0,0,0.3);
+            font-size: 1.5rem;
+            padding: 20px 40px;
+            background: transparent;
+        }
+        .start-btn:hover {
+            background: #200;
+            color: #fff;
+        }
+
+        #jumpscare-screen {
+            display: none;
+            background: #000;
+            color: #f00;
+            font-size: 3rem;
+            font-weight: bold;
+            z-index: 999;
+        }
+        
+        #jumpscare-screen .flash {
+            position: absolute;
+            width:100%; height:100%;
+            background: #fff;
+            animation: flash-anim 0.1s infinite;
+            opacity: 0.3;
+            pointer-events: none;
+        }
+
+        #win-screen {
+            display: none;
+            color: #0f0;
+            font-size: 2.5rem;
+            text-shadow: 0 0 10px #0f0;
+        }
+
+        @keyframes flash-anim {
+            0% { opacity: 0.4; }
+            50% { opacity: 0.1; }
+            100% { opacity: 0.4; }
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div id="start-screen" class="overlay-screen">
+        <h1>TERMINAL VIGIL</h1>
+        <p>Survive until 06:00 AM. Manage your power grid. Do not let it enter.</p>
+        <button class="btn start-btn" onclick="startGame()">BEGIN NIGHT SHIFT</button>
+    </div>
+
+    <div id="jumpscare-screen" class="overlay-screen">
+        <div class="flash"></div>
+        <div style="transform: scale(1.5); font-weight: 900; letter-spacing: 10px;">SYSTEM OVERRIDE</div>
+        <div style="font-size: 1rem; color: #fff; margin-top: 20px;">YOU WERE TERMINATED</div>
+        <button class="btn start-btn" style="margin-top: 40px;" onclick="location.reload()">TRY AGAIN</button>
+    </div>
+
+    <div id="win-screen" class="overlay-screen">
+        <div style="font-size: 5rem; animation: flash-anim 1s infinite;">06:00 AM</div>
+        <div style="font-size: 1.2rem; color: #aaa; margin-top: 10px;">Shift Complete. Core Integrity Secured.</div>
+        <button class="btn" style="margin-top: 40px; border-color: #0f0;" onclick="location.reload()">REPLAY</button>
+    </div>
+
+    <div id="ui-layer">
+        <div style="display: flex; justify-content: space-between; width: 100%;">
+            <div id="power-container" class="ui-panel">
+                POWER: <span id="power-val">100</span>%
+                <div class="power-bar"><div id="power-fill"></div></div>
+                <div id="usage-val" style="font-size: 0.8rem; margin-top: 5px; color: #0a0;">USAGE: SYNCED</div>
+            </div>
+            <div id="time-display" class="ui-panel">
+                12:00 AM
+            </div>
+        </div>
+
+        <div id="controls-hint">
+            [A] Toggle Security Door &nbsp;|&nbsp; [D] Toggle Flashlight &nbsp;|&nbsp; Mouse movement pans view
+        </div>
+
+        <div id="action-buttons">
+            <button id="btn-door" class="btn" onclick="toggleDoor()">[A] BLAST DOOR</button>
+            <button id="btn-light" class="btn" onclick="toggleLight()">[D] FLASHLIGHT</button>
+        </div>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <script>
+        // --- GAME VARIABLES & STATE ---
+        let scene, camera, renderer;
+        let officeLight, flashlight, hallwayLight;
+        let doorMesh, monsterGroup;
+        
+        let power = 100;
+        let timeHour = 12;
+        let gameActive = false;
+        let doorClosed = false;
+        let lightOn = false;
+        
+        // Monster AI Setup
+        // Stages: 0 = Deep Hallway, 1 = Mid Hallway, 2 = Doorstep, 3 = Attacking/Inside
+        let monsterStage = 0; 
+        const stageZPositions = [-28, -16, -6, -2]; 
+        let aiInterval;
+
+        // Audio Context Setup (Procedural Synths)
+        let audioCtx;
+        let ambientOsc, ambientGain;
+
+        // --- PROCEDURAL AUDIO FUNCTIONS ---
+        function initAudio() {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            
+            // Background Creepy Drone
+            ambientOsc = audioCtx.createOscillator();
+            ambientGain = audioCtx.createGain();
+            ambientOsc.type = 'sawtooth';
+            ambientOsc.frequency.setValueAtTime(45, audioCtx.currentTime); // Low rumbling
+            
+            // Filter to make it muddy and industrial
+            let filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(120, audioCtx.currentTime);
+
+            ambientGain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+            
+            ambientOsc.connect(filter);
+            filter.connect(ambientGain);
+            ambientGain.connect(audioCtx.destination);
+            ambientOsc.start();
+            
+            // Layer a pulsing sine wave for structural dread
+            let pulseOsc = audioCtx.createOscillator();
+            let pulseGain = audioCtx.createGain();
+            pulseOsc.type = 'sine';
+            pulseOsc.frequency.setValueAtTime(53, audioCtx.currentTime);
+            pulseGain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            pulseOsc.connect(pulseGain);
+            pulseGain.connect(audioCtx.destination);
+            pulseOsc.start();
+        }
+
+        function playSoundClick() {
+            if(!audioCtx) return;
+            let osc = audioCtx.createOscillator();
+            let gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.05);
+            gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.05);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.06);
+        }
+
+        function playSoundThud() {
+            if(!audioCtx) return;
+            let osc = audioCtx.createOscillator();
+            let gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(120, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(30, audioCtx.currentTime + 0.2);
+            gain.gain.setValueAtTime(0.6, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.22);
+        }
+
+        function playScream() {
+            if(!audioCtx) return;
+            // Kill background sound
+            if(ambientGain) ambientGain.gain.setValueAtTime(0, audioCtx.currentTime);
+            
+            // Generate horrifying noise payload
+            for(let i=0; i<5; i++) {
+                let osc = audioCtx.createOscillator();
+                let gain = audioCtx.createGain();
+                osc.type = i % 2 === 0 ? 'sawtooth' : 'square';
+                osc.frequency.setValueAtTime(150 + (Math.random() * 400), audioCtx.currentTime);
+                osc.frequency.linearRampToValueAtTime(800 + (Math.random() * 1000), audioCtx.currentTime + 1.5);
+                
+                gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 1.5);
+                
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 1.6);
+            }
+        }
+
+        // --- START GAME INITIALIZATION ---
+        function startGame() {
+            document.getElementById('start-screen').style.display = 'none';
+            gameActive = true;
+            
+            // Audio bypass for modern browser policies
+            initAudio();
+            initThree();
+            setupGameplayLoops();
+        }
+
+        // --- THREE.JS SETUP ---
+        function initThree() {
+            const container = document.getElementById('canvas-container');
+            
+            // Scene & Fog (Fog is vital for keeping things hidden down the long hall)
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x010102);
+            scene.fog = new THREE.FogExp2(0x000000, 0.065);
+
+            // Camera
+            camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(0, 0, 1.5); // Inside the office
+
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // --- BUILD ENVIRONMENT (Procedural Architecture) ---
+            
+            // Common Materials
+            const wallMat = new THREE.MeshStandardMaterial({ color: 0x1f2421, roughness: 0.85 });
+            const floorMat = new THREE.MeshStandardMaterial({ color: 0x0a0c0b, roughness: 0.5 });
+            const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x111312, roughness: 0.9 });
+
+            // Long Hallway Geometry
+            const hallWidth = 4;
+            const hallHeight = 4.5;
+            const hallLength = 35;
+
+            // Floor
+            const floorGeo = new THREE.PlaneGeometry(hallWidth, hallLength);
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.set(0, -hallHeight/2, -hallLength/2 + 2);
+            floor.receiveShadow = true;
+            scene.add(floor);
+
+            // Ceiling
+            const ceilingGeo = new THREE.PlaneGeometry(hallWidth, hallLength);
+            const ceiling = new THREE.Mesh(ceilingGeo, ceilingMat);
+            ceiling.rotation.x = Math.PI / 2;
+            ceiling.position.set(0, hallHeight/2, -hallLength/2 + 2);
+            scene.add(ceiling);
+
+            // Left Wall
+            const wallLeftGeo = new THREE.PlaneGeometry(hallLength, hallHeight);
+            const wallLeft = new THREE.Mesh(wallLeftGeo, wallMat);
+            wallLeft.rotation.y = Math.PI / 2;
+            wallLeft.position.set(-hallWidth/2, 0, -hallLength/2 + 2);
+            wallLeft.receiveShadow = true;
+            scene.add(wallLeft);
+
+            // Right Wall
+            const wallRightGeo = new THREE.PlaneGeometry(hallLength, hallHeight);
+            const wallRight = new THREE.Mesh(wallRightGeo, wallMat);
+            wallRight.rotation.y = -Math.PI / 2;
+            wallRight.position.set(hallWidth/2, 0, -hallLength/2 + 2);
+            wallRight.receiveShadow = true;
+            scene.add(wallRight);
+
+            // Structural Hallway Arches (Creates moody framing and dynamic shadows)
+            for(let i = 1; i <= 4; i++) {
+                let archGeo = new THREE.BoxGeometry(hallWidth + 0.2, 0.4, 0.4);
+                let arch = new THREE.Mesh(archGeo, wallMat);
+                arch.position.set(0, hallHeight/2 - 0.2, -i * 7);
+                scene.add(arch);
+
+                let pillarLeftGeo = new THREE.BoxGeometry(0.2, hallHeight, 0.4);
+                let pLeft = new THREE.Mesh(pillarLeftGeo, wallMat);
+                pLeft.position.set(-hallWidth/2 + 0.1, 0, -i * 7);
+                scene.add(pLeft);
+            }
+
+            // --- THE SECURITY DOOR ---
+            const doorGeo = new THREE.BoxGeometry(hallWidth - 0.1, hallHeight, 0.3);
+            const doorMaterial = new THREE.MeshStandardMaterial({ color: 0x331111, metalness: 0.7, roughness: 0.4 });
+            doorMesh = new THREE.Mesh(doorGeo, doorMaterial);
+            doorMesh.position.set(0, hallHeight, -3.8); // Initial position: Raised up out of view
+            scene.add(doorMesh);
+
+            // --- LIGHTING DESIGN ---
+            
+            // Atmospheric Ambient (very dark)
+            const ambientLight = new THREE.AmbientLight(0x020203);
+            scene.add(ambientLight);
+
+            // Flickering Office Ceiling Light
+            officeLight = new THREE.PointLight(0x7aa6c2, 0.8, 10);
+            officeLight.position.set(0, 1.8, 0);
+            officeLight.castShadow = true;
+            officeLight.shadow.bias = -0.002;
+            scene.add(officeLight);
+
+            // Subtle Hallway Safety Light (Gives depth, blinking out continuously)
+            hallwayLight = new THREE.PointLight(0x330000, 0.5, 15);
+            hallwayLight.position.set(0, 1.5, -20);
+            scene.add(hallwayLight);
+
+            // Player's Flashlight (SpotLight pointing forward)
+            flashlight = new THREE.SpotLight(0xffffff, 0, 35, Math.PI / 7, 0.5, 1);
+            flashlight.position.set(0, -0.2, 1);
+            flashlight.target.position.set(0, -0.5, -20);
+            scene.add(flashlight);
+            scene.add(flashlight.target);
+
+            // --- THE MONSTER ASSET (Procedural Animatronic Geometry) ---
+            monsterGroup = new THREE.Group();
+            
+            // Torso / Endoskeleton frame
+            const bodyGeo = new THREE.BoxGeometry(1.2, 1.8, 0.6);
+            const bodyMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            body.position.y = 0;
+            monsterGroup.add(body);
+
+            // Terrifying Head structure
+            const headGeo = new THREE.SphereGeometry(0.55, 16, 16);
+            const headMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 1 });
+            const head = new THREE.Mesh(headGeo, headMat);
+            head.position.y = 1.2;
+            monsterGroup.add(head);
+
+            // Lower Jaw
+            const jawGeo = new THREE.BoxGeometry(0.5, 0.2, 0.4);
+            const jaw = new THREE.Mesh(jawGeo, bodyMat);
+            jaw.position.set(0, 0.75, 0.2);
+            monsterGroup.add(jaw);
+
+            // Glowing Piercing Red Eyes (MeshBasic ignores scene lighting to pierce darkness)
+            const eyeGeo = new THREE.SphereGeometry(0.06, 8, 8);
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+            
+            const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+            leftEye.position.set(-0.18, 1.25, 0.45);
+            monsterGroup.add(leftEye);
+
+            const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+            rightEye.position.set(0.18, 1.25, 0.45);
+            monsterGroup.add(rightEye);
+
+            // Set up initial spawn position deep in the fog
+            monsterGroup.position.set(0, -0.3, stageZPositions[0]);
+            scene.add(monsterGroup);
+
+            // --- INPUT EVENT LISTENERS ---
+            window.addEventListener('resize', onWindowResize);
+            document.addEventListener('keydown', handleKeydowns);
+            
+            // Smooth view control via mouse movement
+            document.addEventListener('mousemove', (e) => {
+                if(!gameActive) return;
+                // Pan look slightly based on viewport location
+                const mouseX = (e.clientX / window.innerWidth) - 0.5;
+                const mouseY = (e.clientY / window.innerHeight) - 0.5;
+                
+                camera.rotation.y = -mouseX * 0.4;
+                camera.rotation.x = -mouseY * 0.2;
+            });
+
+            // Start Render Loop
+            animate();
+        }
+
+        // --- INTERACTION CONTROLS ---
+        function handleKeydowns(e) {
+            if(!gameActive || power <= 0) return;
+            if(e.key === 'a' || e.key === 'A') toggleDoor();
+            if(e.key === 'd' || e.key === 'D') toggleLight();
+        }
+
+        function toggleDoor() {
+            if(!gameActive || power <= 0) return;
+            doorClosed = !doorClosed;
+            playSoundThud();
+            document.getElementById('btn-door').classList.toggle('active', doorClosed);
+        }
+
+        function toggleLight() {
+            if(!gameActive || power <= 0) return;
+            lightOn = !lightOn;
+            playSoundClick();
+            flashlight.intensity = lightOn ? 4.5 : 0;
+            document.getElementById('btn-light').classList.toggle('active', lightOn);
+        }
+
+        // --- GAMEPLAY LOOPS & SYSTEMS LOGIC ---
+        function setupGameplayLoops() {
+            // Clock Timer Loop (1 hour every 12 real seconds)
+            const clockInterval = setInterval(() => {
+                if(!gameActive) { clearInterval(clockInterval); return; }
+                timeHour++;
+                if(timeHour > 12) timeHour = 1;
+                
+                document.getElementById('time-display').innerText = `${timeHour}:00 AM`;
+                
+                if(timeHour === 6) {
+                    triggerWin();
+                    clearInterval(clockInterval);
+                }
+            }, 12000);
+
+            // Monster AI Advance System
+            aiInterval = setInterval(() => {
+                if(!gameActive) return;
+
+                // Probability check: higher chance to move forward as time progresses
+                const roll = Math.random() * 10;
+                const threshold = timeHour >= 3 ? 4 : 5.5; // Aggression scaling
+
+                if (roll > threshold) {
+                    advanceMonster();
+                }
+            }, 3500);
+        }
+
+        function advanceMonster() {
+            if (monsterStage === 2) {
+                // Monster is at the door, trying to break inside
+                if (doorClosed) {
+                    // Repelled! Drop sound cues and kick him back down the line
+                    playSoundThud();
+                    setTimeout(() => { playSoundThud(); }, 250);
+                    monsterStage = Math.floor(Math.random() * 2); // Resets to stage 0 or 1
+                    monsterGroup.position.z = stageZPositions[monsterStage];
+                } else {
+                    // Vulnerable! Monster steps inside the office layout
+                    monsterStage = 3;
+                    monsterGroup.position.z = stageZPositions[monsterStage];
+                    triggerJumpscare();
+                }
+            } else if (monsterStage < 2) {
+                // Progress through standard hallway steps
+                monsterStage++;
+                monsterGroup.position.z = stageZPositions[monsterStage];
+            }
+        }
+
+        // --- DOOM MECHANIC: TOTAL POWER FAILURE ---
+        function triggerPowerFailure() {
+            power = 0;
+            gameActive = false;
+            doorClosed = false;
+            lightOn = false;
+            
+            // Clean interface
+            document.getElementById('power-val').innerText = "0";
+            document.getElementById('power-fill').style.width = `0%`;
+            document.getElementById('btn-door').className = "btn danger-text";
+            document.getElementById('btn-light').className = "btn danger-text";
+            document.getElementById('power-container').classList.add('danger-text');
+            document.getElementById('usage-val').innerText = "SYSTEM FAILURE";
+            document.getElementById('usage-val').style.color = "#f00";
+
+            // Turn off all standard environment fixtures
+            flashlight.intensity = 0;
+            officeLight.intensity = 0;
+            hallwayLight.intensity = 0;
+            scene.background = new THREE.Color(0x000000);
+            scene.fog.density = 0.25; // Pitch black blindness
+            
+            // Pull the door track wide open automatically
+            doorMesh.position.y = 4.5;
+
+            // Trigger inevitable doom state countdown sequence
+            setTimeout(() => {
+                // Animatronic creeps up directly to the player's face out of absolute darkness
+                monsterGroup.position.set(0, -0.5, -1.8);
+                // Eyes pierce illumination mask frame
+                triggerJumpscare();
+            }, 4000 + Math.random() * 3000);
+        }
+
+        // --- GAME END TRIGGER SEQUENCES ---
+        function triggerJumpscare() {
+            gameActive = false;
+            clearInterval(aiInterval);
+            playScream();
+
+            // Force position parameters right in face geometry boundary bounds
+            camera.rotation.set(0,0,0);
+            monsterGroup.position.set(0, -0.2, -1.2);
+            
+            // Flash screen and render loop processing UI element display switches
+            document.getElementById('jumpscare-screen').style.display = 'flex';
+
+            // Jumpscare animation update process loop execution
+            let animationStartTime = Date.now();
+            function shakeLoop() {
+                let elapsed = (Date.now() - animationStartTime) / 1000;
+                if(elapsed < 1.8) {
+                    // Violently shake camera frame and scale up monster mesh size metrics
+                    camera.position.x = (Math.random() - 0.5) * 0.25;
+                    camera.position.y = (Math.random() - 0.5) * 0.25;
+                    monsterGroup.position.y = -0.2 + (Math.random() - 0.5) * 0.1;
+                    
+                    // Force render step execution
+                    renderer.render(scene, camera);
+                    requestAnimationFrame(shakeLoop);
+                }
+            }
+            shakeLoop();
+        }
+
+        function triggerWin() {
+            gameActive = false;
+            clearInterval(aiInterval);
+            document.getElementById('win-screen').style.display = 'flex';
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- ANIMATION LOOP FRAME PROCESSOR ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (gameActive) {
+                // 1. Manage Power Drain Equations
+                let drainRate = 0.04; // Baseline system system draw
+                if (doorClosed) drainRate += 0.18;
+                if (lightOn) drainRate += 0.09;
+                
+                power -= drainRate;
+                
+                // Update UI readouts
+                document.getElementById('power-val').innerText = Math.max(0, Math.floor(power));
+                document.getElementById('power-fill').style.width = `${Math.max(0, power)}%`;
+                
+                let usageString = "USAGE: STABLE";
+                let usageColor = "#0f0";
+                if(drainRate > 0.1) { usageString = "USAGE: HIGH RISK"; usageColor = "#f90"; }
+                if(drainRate > 0.2) { usageString = "USAGE: CRITICAL OVERLOAD"; usageColor = "#f00"; }
+                
+                let usageLabel = document.getElementById('usage-val');
+                usageLabel.innerText = usageString;
+                usageLabel.style.color = usageColor;
+
+                if (power <= 0) {
+                    triggerPowerFailure();
+                }
+
+                // 2. Door Motion Animation Frame interpolations
+                const targetDoorY = doorClosed ? 0 : 4.5;
+                doorMesh.position.y += (targetDoorY - doorMesh.position.y) * 0.22;
+
+                // 3. Immersive Office Light Flickering (Procedural random values)
+                if (Math.random() > 0.94) {
+                    officeLight.intensity = 0.1 + Math.random() * 0.9;
+                } else {
+                    officeLight.intensity = 0.85; 
+                }
+
+                // Ambient hallway light slow periodic rhythmic breathing blink pulse
+                hallwayLight.intensity = Math.sin(Date.now() * 0.002) * 0.4 + 0.4;
+            }
+
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
